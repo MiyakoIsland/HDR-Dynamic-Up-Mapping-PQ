@@ -21,7 +21,7 @@
 // UI Controls
 // -----------------------------------------------------------------------------
 uniform int UI_TargetNits <
-    ui_type = "slider";
+    ui_type = "drag";
     ui_min = 1; ui_max = 10000; ui_step = 1;
     ui_label = "目标峰值亮度";
     ui_tooltip = "设定为显示设备的最大峰值亮度（校准值）\n并且尽可能关闭windows和mpv以及显示设备的映射\n比如将windows和mpv的峰值亮度设置为10000nits，或尽可能大的值（即关闭映射）\n而显示设备尽量选择HGIG或类似的无映射模式\n\n如果对自身的显示设备不甚了解\n可以选择日常使用中最暗的那个模式，并在此处填写HDR校准时测得的峰值亮度\n日常使用中最暗的模式通常为最贴合PQ曲线的较弱映射的模式\n\n对于PC游戏，建议将游戏内部（或Renodx）的峰值亮度设定为1000nits\n如果显示设备的峰值亮度低于1000nit，则根据实际值设定\n比如显示设备峰值800nits，则游戏内部（或Renodx）的峰值就设定为800nits\n\n如果对某PC游戏的原生HDR映射比较满意\n也可以将游戏内部（或Renodx）的峰值亮度设定为显示设备的峰值亮度\n比如显示设备峰值2000nits，游戏内部（或Renodx）的峰值也设定为2000nits\n此时，该着色器作用于实时高光补偿，而非整体向上映射";
@@ -113,7 +113,7 @@ uniform float UI_ColorExpansionStrength <
 uniform bool UI_ShowOSD <
     ui_label = "OSD：原始画面参考峰值";
     ui_tooltip = "显示原始画面的参考峰值亮度，该亮度数值经由峰值检测算法逐帧测量，是动态映射的基准\n\n观影预设下为最大亮度像素的峰值\n其它预设经由采样算法，通常小于最大亮度像素的峰值";
-> = true;
+> = false;
 
 uniform int UI_RefreshRateMS <
     ui_type = "slider";
