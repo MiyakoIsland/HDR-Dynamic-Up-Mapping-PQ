@@ -24,14 +24,19 @@ uniform int UI_TargetNits <
     ui_type = "slider";
     ui_min = 1; ui_max = 10000; ui_step = 1;
     ui_label = "目标峰值亮度";
-    ui_tooltip = "设定为显示设备的最大峰值亮度（硬裁切）\n并且尽可能关闭windows和mpv以及显示设备的映射\n比如将windows和mpv的峰值亮度设置为10000nits，或尽可能大的值（即关闭映射）\n而显示设备尽量选择HGIG或类似的无映射模式\n\n如果对自身的显示设备不甚了解\n可以选择日常使用中最暗的那个模式，并在此处填写HDR校准时测得的峰值亮度（硬裁切）\n日常使用中最暗的模式通常为最贴合PQ曲线的较弱映射的模式\n\n对于PC游戏，建议将游戏内部（或Renodx）的峰值亮度设定为1000nits\n如果显示设备的峰值亮度低于1000nit，则根据实际值设定\n比如显示设备峰值800nits，则游戏内部（或Renodx）的峰值就设定为800nits\n\n如果对某PC游戏的原生HDR映射比较满意\n也可以将游戏内部（或Renodx）的峰值亮度设定为显示设备的峰值亮度\n比如显示设备峰值2000nits，游戏内部（或Renodx）的峰值也设定为2000nits\n此时，该着色器作用于实时高光补偿，而非整体向上映射";
+    ui_tooltip = "设定为显示设备的最大峰值亮度（校准值）\n并且尽可能关闭windows和mpv以及显示设备的映射\n比如将windows和mpv的峰值亮度设置为10000nits，或尽可能大的值（即关闭映射）\n而显示设备尽量选择HGIG或类似的无映射模式\n\n如果对自身的显示设备不甚了解\n可以选择日常使用中最暗的那个模式，并在此处填写HDR校准时测得的峰值亮度\n日常使用中最暗的模式通常为最贴合PQ曲线的较弱映射的模式\n\n对于PC游戏，建议将游戏内部（或Renodx）的峰值亮度设定为1000nits\n如果显示设备的峰值亮度低于1000nit，则根据实际值设定\n比如显示设备峰值800nits，则游戏内部（或Renodx）的峰值就设定为800nits\n\n如果对某PC游戏的原生HDR映射比较满意\n也可以将游戏内部（或Renodx）的峰值亮度设定为显示设备的峰值亮度\n比如显示设备峰值2000nits，游戏内部（或Renodx）的峰值也设定为2000nits\n此时，该着色器作用于实时高光补偿，而非整体向上映射";
 > = 2800;
+
+uniform bool UI_EnableHDRCalibration <
+    ui_label = "HDR校准模式";
+    ui_tooltip = "开启后暂时以HDR校准图案替换正常画面；关闭后恢复\n\n开启后请微调「目标峰值亮度」，右边的白色长方形内部也会显示同样的亮度数值\n直到右边的亮度数值无法被人眼识别为止\n\n比如「目标峰值亮度」设定为550nits，右边也能看到550nits\n此时将目标峰值亮度调高到551nits，但右边看不清数字是多少了，那么就在此时完成校准\n也可在这个校准值的基础上再增加50nits左右";
+> = false;
 
 uniform int UI_Preset <
     ui_type = "combo";
     ui_label = "预设";
     ui_items = "暗室 游戏和通用\0暗室 观影\0亮室 通用\0";
-    ui_tooltip = "观影：峰值亮度低于1000nits的电影和电视剧";
+    ui_tooltip = "观影：建议在观看峰值亮度较低的电影和电视剧时使用\n建议 目标峰值亮度（UI） 大于电影和电视剧的峰值亮度两倍时，选择 观影 预设";
 > = 0;
 
 // 映射强度上限
@@ -151,6 +156,7 @@ uniform bool UI_UseScRGB <
 #define UI_MappingPeakFloorPQ 0.500
 #define UI_AdaptationSpeedRise 1.0
 #define UI_AdaptationSpeedFall 0.3
+#define UI_HDRCalibrationPQOffset 0.010
 
 uniform float UI_FrameTime < source = "frametime"; >;
 
@@ -181,6 +187,13 @@ sampler2D<float4> SamplerPeakDataACompute { Texture = TexPeakDataA; };
 
 texture TexPeakDataB { Width = 1; Height = 1; Format = RGBA32F; };
 sampler SamplerPeakDataB { Texture = TexPeakDataB; MagFilter = POINT; MinFilter = POINT; };
+
+// Persistent state for the HDR calibration test.
+// R: elapsed time used as a seed; G: previous enabled state; B: selected column (2); A: selected row (1..3).
+texture TexHDRCalibrationStateA { Width = 1; Height = 1; Format = RGBA32F; };
+sampler SamplerHDRCalibrationStateA { Texture = TexHDRCalibrationStateA; MagFilter = POINT; MinFilter = POINT; };
+texture TexHDRCalibrationStateB { Width = 1; Height = 1; Format = RGBA32F; };
+sampler SamplerHDRCalibrationStateB { Texture = TexHDRCalibrationStateB; MagFilter = POINT; MinFilter = POINT; };
 
 texture TexMappedColor { Width = BUFFER_WIDTH; Height = BUFFER_HEIGHT; Format = RGBA16F; };
 sampler SamplerMappedColor { Texture = TexMappedColor; MagFilter = POINT; MinFilter = POINT; };
@@ -300,17 +313,6 @@ void PS_InputToPQ(in float4 pos : SV_Position, in float2 texcoord : TEXCOORD, ou
         outColor = src;
     else
         outColor = float4(ScRGBToPQ2020(src.rgb), src.a);
-}
-
-// Final output pass: in PQ mode preserve the existing PQ output; in scRGB mode
-// decode internal PQ/BT.2020 and return linear scRGB values for the Windows chain.
-void PS_PQToOutput(in float4 pos : SV_Position, in float2 texcoord : TEXCOORD, out float4 outColor : SV_Target)
-{
-    float4 src = tex2D(SamplerFinalPQ, texcoord);
-    if (!UI_UseScRGB)
-        outColor = src;
-    else
-        outColor = float4(PQ2020ToScRGB(src.rgb), src.a);
 }
 
 // -----------------------------------------------------------------------------
@@ -1055,10 +1057,217 @@ void PS_RenderOSD(in float4 pos : SV_Position, in float2 texcoord : TEXCOORD, ou
 }
 
 // -----------------------------------------------------------------------------
+// HDR calibration test: persistent random-position latch and exact binary pixel pattern
+// -----------------------------------------------------------------------------
+void PS_UpdateHDRCalibrationState(
+    in float4 pos : SV_Position,
+    in float2 texcoord : TEXCOORD,
+    out float4 outData : SV_Target)
+{
+    float4 previous = tex2D(SamplerHDRCalibrationStateA, float2(0.5, 0.5));
+    float elapsed = previous.r + max(UI_FrameTime, 0.0) * 0.001;
+    float wasEnabled = previous.g;
+    float selectedColumn = previous.b;
+    float selectedRow = previous.a;
+
+    // The test patch is fixed in column 3; choose row 2, 3, or 4
+    // only on the disabled -> enabled transition. Avoid an immediate repeat.
+    if (UI_EnableHDRCalibration && wasEnabled < 0.5)
+    {
+        float randomValue = frac(sin(elapsed * 127.1 + 311.7) * 43758.5453);
+        int randomIndex = min((int)floor(randomValue * 3.0), 2);
+
+        if (selectedColumn == 2.0 && selectedRow >= 1.0 && selectedRow <= 3.0)
+        {
+            int previousIndex = (int)selectedRow - 1;
+            if (randomIndex == previousIndex)
+                randomIndex = (randomIndex + 1) % 3;
+        }
+
+        selectedColumn = 2.0;
+        selectedRow = 1.0 + (float)randomIndex;
+    }
+
+    outData = float4(
+        elapsed,
+        UI_EnableHDRCalibration ? 1.0 : 0.0,
+        selectedColumn,
+        selectedRow
+    );
+}
+
+void PS_CopyHDRCalibrationState(
+    in float4 pos : SV_Position,
+    in float2 texcoord : TEXCOORD,
+    out float4 outData : SV_Target)
+{
+    outData = tex2D(SamplerHDRCalibrationStateB, float2(0.5, 0.5));
+}
+
+int HDRCalibrationRoundedNits(float nits)
+{
+    return max((int)floor(nits + 0.5), 0);
+}
+
+int HDRCalibrationPow10(int exponent)
+{
+    int result = 1;
+    [unroll]
+    for (int i = 0; i < 6; i++)
+    {
+        if (i < exponent)
+            result *= 10;
+    }
+    return result;
+}
+
+int HDRCalibrationDigitCount(int value)
+{
+    if (value >= 10000) return 5;
+    if (value >= 1000) return 4;
+    if (value >= 100) return 3;
+    if (value >= 10) return 2;
+    return 1;
+}
+
+int HDRCalibrationTextLength(float nits)
+{
+    return HDRCalibrationDigitCount(HDRCalibrationRoundedNits(nits)) + 5; // digits + space + nits
+}
+
+int HDRCalibrationTextChar(int charIndex, float nits)
+{
+    int value = HDRCalibrationRoundedNits(nits);
+    int digitCount = HDRCalibrationDigitCount(value);
+
+    if (charIndex < digitCount)
+    {
+        int divisor = HDRCalibrationPow10(digitCount - charIndex - 1);
+        return (value / divisor) % 10;
+    }
+
+    int suffixIndex = charIndex - digitCount;
+    if (suffixIndex == 0) return 19; // space
+    if (suffixIndex == 1) return 14; // n
+    if (suffixIndex == 2) return 15; // i
+    if (suffixIndex == 3) return 16; // t
+    return 17; // s
+}
+
+float3 BuildHDRCalibrationPatternPQ(float2 pixelPosition)
+{
+    // Screen is divided into 4 columns x 5 rows (20 equal cells).
+    // The 5%-area test patch occupies column 3 and one of rows 2, 3, or 4.
+    float patchWidth = (float)BUFFER_WIDTH / 4.0;
+    float patchHeight = (float)BUFFER_HEIGHT / 5.0;
+
+    float4 state = tex2D(SamplerHDRCalibrationStateA, float2(0.5, 0.5));
+    float selectedColumn = state.b;
+    float selectedRow = state.a;
+
+    // Black PQ background.
+    float3 result = 0.0;
+
+    if (selectedColumn != 2.0 || selectedRow < 1.0 || selectedRow > 3.0)
+        return result;
+
+    float2 patchMin = float2(
+        selectedColumn * patchWidth,
+        selectedRow * patchHeight
+    );
+    float2 patchMax = patchMin + float2(patchWidth, patchHeight);
+
+    if (pixelPosition.x < patchMin.x || pixelPosition.x >= patchMax.x ||
+        pixelPosition.y < patchMin.y || pixelPosition.y >= patchMax.y)
+        return result;
+
+    // Keep the user's floating-point target luminance. Only the visible label is rounded.
+    float targetNits = (float)UI_TargetNits;
+    float textPQ = Nits2PQ(targetNits);
+
+    // Patch is neutral PQ white, set to a fixed PQ-code-value offset above the text.
+    // Clamp at 1.0 because normalized PQ cannot represent a higher code value.
+    float patchPQ = saturate(textPQ + UI_HDRCalibrationPQOffset);
+    result = patchPQ;
+    int textLength = HDRCalibrationTextLength(targetNits);
+
+    // One large, horizontally centered line with comfortable margins.
+    float charHeight = min(
+        patchWidth * 0.80 / ((float)textLength * 0.76),
+        patchHeight * 0.58
+    );
+    charHeight = max(charHeight, 1.0);
+    float charWidth = charHeight * 0.76;
+    float textWidth = charWidth * (float)textLength;
+
+    float centerX = (patchMin.x + patchMax.x) * 0.5;
+    float centerY = (patchMin.y + patchMax.y) * 0.5;
+    float textOriginX = centerX - textWidth * 0.5;
+    float textOriginY = centerY - charHeight * 0.5;
+
+    if (pixelPosition.x >= textOriginX && pixelPosition.x < textOriginX + textWidth &&
+        pixelPosition.y >= textOriginY && pixelPosition.y < textOriginY + charHeight)
+    {
+        int charIndex = (int)floor((pixelPosition.x - textOriginX) / charWidth);
+        if (charIndex >= 0 && charIndex < textLength)
+        {
+            float localX = (pixelPosition.x - textOriginX - (float)charIndex * charWidth) / charWidth;
+            float localY = (pixelPosition.y - textOriginY) / charHeight;
+            int charID = HDRCalibrationTextChar(charIndex, targetNits);
+
+            if (charID != 19) // spaces remain white
+            {
+                float distance = DrawVectorChar(charID, float2(localX, localY)) * charHeight;
+                float strokeWidth = max(0.8, charHeight * 0.075);
+
+                // Binary pixel coverage: no antialiasing or blending with the white patch.
+                if (distance <= strokeWidth)
+                    result = float3(textPQ, textPQ, textPQ);
+            }
+        }
+    }
+
+    return result;
+}
+
+// Final output pass: defined after BuildHDRCalibrationPatternPQ because the ReShade FX
+// compiler requires the called helper to have an implementation at this point.
+// In PQ mode preserve the existing PQ output; in scRGB mode retain the original
+// PQ-to-scRGB output conversion.
+void PS_PQToOutput(in float4 pos : SV_Position, in float2 texcoord : TEXCOORD, out float4 outColor : SV_Target)
+{
+    float4 src;
+
+    if (UI_EnableHDRCalibration)
+        src = float4(BuildHDRCalibrationPatternPQ(pos.xy), 1.0);
+    else
+        src = tex2D(SamplerFinalPQ, texcoord);
+
+    if (!UI_UseScRGB)
+        outColor = src;
+    else
+        outColor = float4(PQ2020ToScRGB(src.rgb), src.a);
+}
+
+// -----------------------------------------------------------------------------
 // Pipeline
 // -----------------------------------------------------------------------------
 technique DynamicPQMapper < ui_label = "HDR向上动态映射"; >
 {
+    pass Pass_HDRCalibrationStateUpdate
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = PS_UpdateHDRCalibrationState;
+        RenderTarget = TexHDRCalibrationStateB;
+    }
+
+    pass Pass_HDRCalibrationStateCopy
+    {
+        VertexShader = PostProcessVS;
+        PixelShader = PS_CopyHDRCalibrationState;
+        RenderTarget = TexHDRCalibrationStateA;
+    }
+
     pass Pass0_InputNormalize
     {
         VertexShader = PostProcessVS;
