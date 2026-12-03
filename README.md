@@ -17,3 +17,11 @@ Launch your game or play a video in mpv, open the ReShade menu, and enable **HDR
 `\reshade-shaders\Shaders\`
 
 启动游戏或使用 MPV 播放视频时，唤出 ReShade 菜单，勾选 **HDR动态上映射**。
+## Discussion & Support
+
+Have questions, feedback, or suggestions? Feel free to visit the following pages:
+
+- **[ReShade Forum — Discussion & Support](https://reshade.me/forum/shader-presentation/10388-hdr-dynamic-up-mapping-unlock-the-full-potential-of-high-brightness-hdr-display)** — Ask questions, share feedback, or join the discussion.
+- **[Bilibili — Project Introduction & Demo (项目介绍与演示)](https://www.bilibili.com/video/BV1CLHQ6zEhv/)** — Watch the video for an introduction and demonstration of the shader.
+
+欢迎在 ReShade 论坛或 B 站视频评论区提出问题、反馈使用体验或分享建议。
