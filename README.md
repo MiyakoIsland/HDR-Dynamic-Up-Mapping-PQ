@@ -17,6 +17,9 @@ Launch your game or play a video in mpv, open the ReShade menu, and enable **HDR
 `\reshade-shaders\Shaders\`
 
 启动游戏或使用 MPV 播放视频时，唤出 ReShade 菜单，勾选 **HDR动态上映射**。
+
+**mpv on Windows (D3D11)** · [Optional add-on to map HDR before subtitles and OSD](addons/mpv/README.md) · [在绘制字幕和屏显前运行 HDR 映射](addons/mpv/README.md#中文说明)
+
 ## Discussion & Support
 
 Have questions, feedback, or suggestions? Feel free to visit the following pages:
